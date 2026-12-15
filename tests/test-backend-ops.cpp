@@ -15224,6 +15224,21 @@ static std::vector<std::unique_ptr<test_case>> make_test_cases_eval() {
     test_cases.emplace_back(new test_mul_mat_id(GGML_TYPE_Q4_K,     GGML_TYPE_BF16, 8, 2, true,  256,  1, 1024));
     test_cases.emplace_back(new test_mul_mat_id(GGML_TYPE_Q4_K,     GGML_TYPE_BF16, 8, 2, false, 256, 32, 1024));
     test_cases.emplace_back(new test_mul_mat_id(GGML_TYPE_Q4_K,     GGML_TYPE_BF16, 8, 2, true,  256, 32, 1024));
+    // MUL_MAT_ID with NVFP4 experts for one token (CUDA GGML_CUDA_MMID_VEC=1): Qwen3.6/Qwen4-35B-A3B shapes (256 experts, 8 used,
+    // gate/up [512 x 2048], down [2048 x 512]), the other row lengths the kernel takes, skipped experts, strided experts, fused gate/up/GLU
+    for (bool skip : {false, true}) {
+        test_cases.emplace_back(new test_mul_mat_id(GGML_TYPE_NVFP4, GGML_TYPE_F32, 256, 8, false, 2048, 1,  512, 0, false, skip));
+        test_cases.emplace_back(new test_mul_mat_id(GGML_TYPE_NVFP4, GGML_TYPE_F32, 256, 8, true,   512, 1, 2048, 0, false, skip));
+        test_cases.emplace_back(new test_mul_mat_id(GGML_TYPE_NVFP4, GGML_TYPE_F32,  16, 4, false,  136, 1, 1024, 0, false, skip));
+        test_cases.emplace_back(new test_mul_mat_id(GGML_TYPE_NVFP4, GGML_TYPE_F32,  16, 4, true,    72, 1, 4096, 0, false, skip));
+        test_cases.emplace_back(new test_mul_mat_id(GGML_TYPE_NVFP4, GGML_TYPE_F32,  16, 8, false,   40, 1,  512, 48, false, skip));
+        for (ggml_glu_op glu_op : {GGML_GLU_OP_SWIGLU, GGML_GLU_OP_GEGLU, GGML_GLU_OP_SWIGLU_OAI}) {
+            test_cases.emplace_back(new test_mul_mat_fusion(GGML_TYPE_NVFP4, glu_op, 1, 512, 2048, true, 256, 8, true, false, true, false, {1, 1}, skip));
+        }
+        test_cases.emplace_back(new test_mul_mat_fusion(GGML_TYPE_NVFP4, GGML_GLU_OP_SWIGLU, 1, 104, 1024, true, 16, 4, true, false, true, false, {1, 1}, skip));
+        test_cases.emplace_back(new test_mul_mat_fusion(GGML_TYPE_NVFP4, GGML_GLU_OP_SWIGLU, 1, 64, 4096, true, 16, 8, false, false, true, false, {1, 1}, skip));
+    }
+    test_cases.emplace_back(new test_mul_mat_fusion(GGML_TYPE_NVFP4, GGML_GLU_OP_SWIGLU, 1, 512, 2048, true, 32, 8, true, false, true, true, {1, 1}));
     // MUL_MAT_ID few-row MMQ (CUDA, from MMVQ's max. batch size up to 24 tokens)
     test_cases.emplace_back(new test_mul_mat_id(GGML_TYPE_Q4_K,     GGML_TYPE_BF16, 16, 4, false, 72, 13, 2048));
     test_cases.emplace_back(new test_mul_mat_id(GGML_TYPE_NVFP4,    GGML_TYPE_BF16, 8, 2, true,  256, 32, 1024));

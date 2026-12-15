@@ -6,6 +6,7 @@
 #include "common-math.cuh"
 #include "mmvq.cuh"
 #include "convert.cuh"
+#include "mmid-vec.cuh"
 #include "quantize.cuh"
 #include "fusion.cuh"
 #include "unary.cuh"
@@ -1782,6 +1783,15 @@ void ggml_cuda_mul_mat_vec_q(
     const int64_t stride_channel_y   = ids ? s11  : s12;
 
     const int64_t ids_stride = ids ? ids->nb[1] / ggml_type_size(ids->type) : 0;
+
+    // opt-in expert kernel (GGML_CUDA_MMID_VEC=1): MUL_MAT_ID with NVFP4 weights for one token
+    if (ids && ncols_dst == 1 && dst->type == GGML_TYPE_F32 && ggml_cuda_mmid_vec_takes(src0->type, ne00)
+            && ne03 == 1 && ne13 == 1 && ne3 == 1 && !fusion_local.x_bias && !fusion_local.gate_bias
+            && nb01 == (size_t) (ne00/ggml_blck_size(src0->type))*ts_src0) {
+        ggml_cuda_mmid_vec(src0->type, src0->data, fusion_local, src1_q8_1_d, ids_d, (float *) dst_d, ne00, ne01, nchannels_dst, nchannels_y,
+            nb01, nb02, stride_channel_y, stride_channel_dst, stream);
+        return;
+    }
 
     mul_mat_vec_q_switch_type(
         src0->data, src0->type, src1_q8_1_d, ids_d, fusion_local, dst_d, dst->type, ne00,
